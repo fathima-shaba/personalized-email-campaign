@@ -1,0 +1,25 @@
+# Environment variables & personal test data
+.env
+backend/.env
+frontend/.env
+test_recipients.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+venv/
+.venv/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Submission archives
+*.zip
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
