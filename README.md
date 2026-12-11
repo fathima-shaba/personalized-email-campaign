@@ -4,6 +4,15 @@ A full-stack web application built for the **VIBHAT Technologies** second-round 
 
 ---
 
+## Operating Modes
+
+Ziza Mail supports two clean operating modes:
+
+1. **Local Mode (Default — `VITE_DEMO_MODE=false`)**: Connects the React frontend to the local Django REST API (`http://localhost:8000/api`) and sends real, individual personalized emails via **Gmail SMTP**.
+2. **Public Demo Mode (`VITE_DEMO_MODE=true`)**: Runs 100% in the browser for public live demonstrations (such as Vercel). All CSV parsing, email validation, duplicate detection, personalized previews, simulated sending, and CSV result downloads work interactively without connecting to a backend or sending real emails.
+
+---
+
 ## Features
 
 - **CSV File Upload**: Drag-and-drop or browse for UTF-8 `.csv` files with `Name` and `Email ID` columns, plus a one-click **Download Sample CSV** button.
@@ -164,3 +173,13 @@ Live Gmail SMTP end-to-end delivery has also been verified locally with authoriz
 cd frontend
 npm run build
 ```
+
+---
+
+## Deploying Public Demo Mode on Vercel
+
+1. Import the `personalized-email-campaign` GitHub repository in **Vercel**.
+2. Set **Root Directory** to `frontend`.
+3. Set **Framework Preset** to `Vite`.
+4. Add Environment Variable: `VITE_DEMO_MODE` = `true`.
+5. Deploy. No backend server, database, or Gmail credentials are needed or exposed in Demo Mode.

@@ -1,5 +1,19 @@
-export default function Header({ smtpStatus, darkMode, onToggleDarkMode }) {
+export default function Header({
+  smtpStatus,
+  isDemoMode = false,
+  darkMode,
+  onToggleDarkMode,
+}) {
   const renderSmtpBadge = () => {
+    if (isDemoMode) {
+      return (
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/60 dark:text-indigo-300">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-500" />
+          <span className="truncate">Demo Mode — No real emails are sent</span>
+        </span>
+      );
+    }
+
     if (smtpStatus === undefined) {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  IS_DEMO_MODE,
   checkHealth,
   parseCsvFile,
   sendCampaignEmails,
@@ -144,6 +145,7 @@ export default function App() {
     <div className="min-h-screen overflow-x-hidden bg-slate-50 transition-colors dark:bg-slate-950">
       <Header
         smtpStatus={smtpStatus}
+        isDemoMode={IS_DEMO_MODE}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
       />
@@ -182,6 +184,7 @@ export default function App() {
           result={campaignResult}
           recipients={recipients}
           deliveryMap={deliveryMap}
+          isDemoMode={IS_DEMO_MODE}
           onReset={handleReset}
         />
 
@@ -193,6 +196,7 @@ export default function App() {
               onSelectRecipient={setSelectedIndex}
               deliveryMap={deliveryMap}
               hasResult={Boolean(campaignResult)}
+              isDemoMode={IS_DEMO_MODE}
             />
           </div>
           <div className="min-w-0 lg:col-span-5">
@@ -245,6 +249,7 @@ export default function App() {
         isOpen={isConfirmOpen}
         recipientCount={validRecipients.length}
         senderEmail={smtpStatus?.sender_email}
+        isDemoMode={IS_DEMO_MODE}
         isSending={isSending}
         onConfirm={handleConfirmSend}
         onCancel={() => setIsConfirmOpen(false)}

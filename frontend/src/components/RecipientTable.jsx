@@ -19,7 +19,7 @@ const DELIVERY_BADGES = {
     "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
 };
 
-function getDeliveryInfo(recipient, deliveryMap, hasResult) {
+function getDeliveryInfo(recipient, deliveryMap, hasResult, isDemoMode) {
   if (!hasResult) {
     return {
       key: recipient.status === "valid" ? "pending" : "skipped",
@@ -37,7 +37,11 @@ function getDeliveryInfo(recipient, deliveryMap, hasResult) {
     return { key: "pending", label: "Pending", error: null };
   }
   if (record.status === "sent") {
-    return { key: "sent", label: "SMTP Accepted", error: null };
+    return {
+      key: "sent",
+      label: isDemoMode ? "Simulated" : "SMTP Accepted",
+      error: null,
+    };
   }
   if (record.status === "failed") {
     return { key: "failed", label: "Failed", error: record.error };
@@ -51,6 +55,7 @@ export default function RecipientTable({
   onSelectRecipient,
   deliveryMap,
   hasResult,
+  isDemoMode = false,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -71,12 +76,12 @@ export default function RecipientTable({
       if (!matchesSearch) return false;
       if (statusFilter === "all") return true;
       if (statusFilter === "sent" || statusFilter === "failed") {
-        const delivery = getDeliveryInfo(recipient, deliveryMap, hasResult);
+        const delivery = getDeliveryInfo(recipient, deliveryMap, hasResult, isDemoMode);
         return delivery.key === statusFilter;
       }
       return recipient.status === statusFilter;
     });
-  }, [indexedRecipients, searchQuery, statusFilter, deliveryMap, hasResult]);
+  }, [indexedRecipients, searchQuery, statusFilter, deliveryMap, hasResult, isDemoMode]);
 
   if (!recipients.length) {
     return (
@@ -155,7 +160,11 @@ export default function RecipientTable({
               <option value="valid">Valid</option>
               <option value="duplicate">Duplicate</option>
               <option value="invalid">Invalid</option>
-              {hasResult && <option value="sent">SMTP Accepted</option>}
+              {hasResult && (
+                <option value="sent">
+                  {isDemoMode ? "Simulated" : "SMTP Accepted"}
+                </option>
+              )}
               {hasResult && <option value="failed">Failed</option>}
             </select>
           </div>
@@ -186,7 +195,8 @@ export default function RecipientTable({
                   const delivery = getDeliveryInfo(
                     recipient,
                     deliveryMap,
-                    hasResult
+                    hasResult,
+                    isDemoMode
                   );
                   const validationLabel =
                     recipient.status.charAt(0).toUpperCase() +
@@ -262,7 +272,8 @@ export default function RecipientTable({
               const delivery = getDeliveryInfo(
                 recipient,
                 deliveryMap,
-                hasResult
+                hasResult,
+                isDemoMode
               );
               const validationLabel =
                 recipient.status.charAt(0).toUpperCase() +

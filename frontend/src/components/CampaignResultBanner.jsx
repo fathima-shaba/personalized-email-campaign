@@ -14,11 +14,13 @@ export default function CampaignResultBanner({
   result,
   recipients = [],
   deliveryMap = {},
+  isDemoMode = false,
   onReset,
 }) {
   if (!result) return null;
 
   const items = result.results || [];
+  const sentLabel = isDemoMode ? "Simulated" : "SMTP Accepted";
 
   const handleDownloadResults = () => {
     const header = ["Row", "Name", "Email ID", "Validation", "Delivery Status", "Details"];
@@ -32,7 +34,7 @@ export default function CampaignResultBanner({
             const deliveryStatus =
               recipient.status === "valid"
                 ? delivery?.status === "sent"
-                  ? "SMTP Accepted"
+                  ? sentLabel
                   : delivery?.status === "failed"
                   ? "Failed"
                   : "Pending"
@@ -55,7 +57,7 @@ export default function CampaignResultBanner({
             escapeCsvCell(item.name),
             escapeCsvCell(item.email),
             escapeCsvCell("valid"),
-            escapeCsvCell(item.status === "sent" ? "SMTP Accepted" : item.status),
+            escapeCsvCell(item.status === "sent" ? sentLabel : item.status),
             escapeCsvCell(item.error || ""),
           ]);
 
@@ -84,16 +86,26 @@ export default function CampaignResultBanner({
             Campaign Delivery Results
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Processed {result.total_attempted} valid{" "}
-            {result.total_attempted === 1 ? "recipient" : "recipients"}.
-            &ldquo;SMTP Accepted&rdquo; means Gmail SMTP accepted the message for
-            delivery (not confirmed inbox placement).
+            {isDemoMode ? (
+              <>
+                Demo Mode — Simulated results for {result.total_attempted} valid{" "}
+                {result.total_attempted === 1 ? "recipient" : "recipients"}. No real
+                emails were sent.
+              </>
+            ) : (
+              <>
+                Processed {result.total_attempted} valid{" "}
+                {result.total_attempted === 1 ? "recipient" : "recipients"}.
+                &ldquo;SMTP Accepted&rdquo; means Gmail SMTP accepted the message for
+                delivery (not confirmed inbox placement).
+              </>
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
-            SMTP Accepted: {result.sent_count}
+            {sentLabel}: {result.sent_count}
           </span>
           <span className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300">
             Failed: {result.failed_count}
@@ -132,7 +144,7 @@ export default function CampaignResultBanner({
                 }`}
               >
                 {item.status === "sent"
-                  ? "SMTP Accepted"
+                  ? sentLabel
                   : item.status.charAt(0).toUpperCase() + item.status.slice(1)}
               </span>
             </div>

@@ -4,6 +4,7 @@ export default function ConfirmSendModal({
   isOpen,
   recipientCount,
   senderEmail,
+  isDemoMode = false,
   isSending,
   onConfirm,
   onCancel,
@@ -88,22 +89,39 @@ export default function ConfirmSendModal({
               Confirm Email Campaign
             </h3>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              You are about to send{" "}
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {recipientCount}
-              </span>{" "}
-              individual personalized{" "}
-              {recipientCount === 1 ? "email" : "emails"} via Gmail SMTP
-              {senderEmail ? (
+              {isDemoMode ? (
                 <>
-                  {" "}
-                  from{" "}
-                  <span className="break-all font-medium text-slate-900 dark:text-white">
-                    {senderEmail}
+                  You are about to simulate sending{" "}
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {recipientCount}
+                  </span>{" "}
+                  individual personalized{" "}
+                  {recipientCount === 1 ? "email" : "emails"} in{" "}
+                  <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                    Demo Mode
                   </span>
+                  . No real emails will be sent.
                 </>
-              ) : null}
-              .
+              ) : (
+                <>
+                  You are about to send{" "}
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {recipientCount}
+                  </span>{" "}
+                  individual personalized{" "}
+                  {recipientCount === 1 ? "email" : "emails"} via Gmail SMTP
+                  {senderEmail ? (
+                    <>
+                      {" "}
+                      from{" "}
+                      <span className="break-all font-medium text-slate-900 dark:text-white">
+                        {senderEmail}
+                      </span>
+                    </>
+                  ) : null}
+                  .
+                </>
+              )}
             </p>
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
               Duplicate and invalid rows are automatically excluded. Each valid
