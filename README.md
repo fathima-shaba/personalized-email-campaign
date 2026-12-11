@@ -11,10 +11,9 @@ A full-stack web application built for the **VIBHAT Technologies** second-round 
 
 Ziza Mail supports two clean operating modes:
 
-1. **Public Demo Mode (Unauthenticated Visitors)**: Visitors on `https://ziza-mail.vercel.app` can explore the full workflow (CSV upload, validation, duplicate detection, personalized previews, simulated sending, and CSV result downloads) without sending real emails.
-2. **Authenticated Live Gmail SMTP Mode (Local or Authorized Reviewers)**:
-   - **Local Development (`DJANGO_DEBUG=True`)**: Connects directly to the local Django REST API (`http://localhost:8000/api`) and sends real emails via Gmail SMTP.
-   - **Online Production (`DJANGO_DEBUG=False`)**: Enforces **Reviewer Access Code** authentication (`POST /api/auth/login/` → signed `TimestampSigner` Bearer token), fail-closed security checks (`DJANGO_SECRET_KEY` ≥ 50 chars, `REVIEWER_ACCESS_CODE`, SMTP credentials), per-minute rate limiting, and daily email quotas.
+1. **Reviewer Welcome Screen & Live Gmail SMTP Mode (Primary Experience)**: Opening `https://ziza-mail.vercel.app` presents a **Welcome to Ziza Mail** screen where authorized interviewers enter their **Reviewer Access Code** (`POST /api/auth/login/` with brute-force lockout protection → signed `TimestampSigner` Bearer token) to unlock **Live Mode — Real Email Sending Enabled**. Session state persists across page refreshes and includes a **Logout** button.
+2. **Optional Demo Mode (`Explore Demo`)**: Visitors without an access code can click **Explore Demo** to test CSV upload, validation, duplicate detection, personalized previews, simulated sending (`Simulate Campaign`), and CSV result downloads without sending real emails, or switch to Live Mode at any time.
+3. **Local Development (`DJANGO_DEBUG=True`)**: Connects directly to the local Django REST API (`http://localhost:8000/api`) and sends real emails via Gmail SMTP.
 
 > **Note on Vercel Hobby Serverless & Persistent Quotas**: `backend/campaign/security.py` supports the Upstash Redis REST API (`KV_REST_API_URL` / `KV_REST_API_TOKEN`) for atomic, cross-instance rate limiting and daily email quotas, with automatic fallback to `LocMemCache` when no Redis store is attached. Online Gmail SMTP delivery from `https://ziza-mail-api.vercel.app` has been verified end-to-end with authorized test accounts.
 

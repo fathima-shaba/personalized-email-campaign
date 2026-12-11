@@ -23,7 +23,7 @@ export default function Header({
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
           <span className="h-2 w-2 rounded-full bg-slate-400" />
-          Checking SMTP...
+          Checking Status...
         </span>
       );
     }
@@ -48,12 +48,23 @@ export default function Header({
       );
     }
 
+    if (reviewerAuthRequired && !isReviewerAuthenticated) {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="h-2 w-2 rounded-full bg-indigo-500" />
+          Reviewer Sign-In Required
+        </span>
+      );
+    }
+
     if (smtpStatus.smtp_configured) {
       return (
         <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
           <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
           <span className="truncate">
-            SMTP Ready ({smtpStatus.sender_email})
+            {isReviewerAuthenticated
+              ? "Live Mode — Real Email Sending Enabled"
+              : `SMTP Ready (${smtpStatus.sender_email})`}
           </span>
         </span>
       );
@@ -105,19 +116,19 @@ export default function Header({
               <button
                 type="button"
                 onClick={onLogoutReviewer}
-                className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                Lock Live SMTP
+                Logout
               </button>
-            ) : (
+            ) : isDemoMode ? (
               <button
                 type="button"
                 onClick={onOpenReviewerLogin}
-                className="inline-flex min-h-[34px] items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
               >
-                Reviewer Access
+                Switch to Live Mode
               </button>
-            ))}
+            ) : null)}
 
           <button
             type="button"
