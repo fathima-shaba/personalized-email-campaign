@@ -1,7 +1,9 @@
 # Environment variables & personal test data
 .env
+.env.local
 backend/.env
 frontend/.env
+frontend/.env.local
 test_recipients.csv
 
 # Python
@@ -15,8 +17,9 @@ venv/
 frontend/node_modules/
 frontend/dist/
 
-# Submission archives
+# Submission archives & Vercel local link
 *.zip
+.vercel/
 
 # IDE / OS
 .vscode/

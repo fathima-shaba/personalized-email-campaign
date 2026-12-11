@@ -1,5 +1,7 @@
 # Ziza Mail — Personalized Email Campaign Application
 
+**Live Public Demo**: [https://ziza-mail.vercel.app](https://ziza-mail.vercel.app) *(Demo Mode — No real emails are sent)*
+
 A full-stack web application built for the **VIBHAT Technologies** second-round technical assignment. It allows users to upload a CSV of recipients, validate email addresses, detect duplicates, preview personalized emails, and send individual messages to **10 or more recipients** in a single campaign via **Gmail SMTP**.
 
 ---
