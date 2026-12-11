@@ -5,12 +5,17 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .security import (
+    QuotaBackendUnavailable,
     check_rate_limit,
+    clear_login_failures,
     extract_bearer_token,
     get_client_ip,
     get_daily_quota_remaining,
+    is_login_locked_out,
+    is_persistent_quota_enabled,
     is_production_security_ready,
     issue_reviewer_token,
+    record_login_failure,
     reserve_daily_quota,
     verify_access_code,
     verify_reviewer_token,
@@ -43,23 +48,38 @@ class HealthCheckView(APIView):
                 "sender_email": settings.EMAIL_HOST_USER if is_authorized else None,
                 "reviewer_auth_required": settings.REQUIRE_REVIEWER_AUTH,
                 "production_ready": prod_ready,
+                "persistent_quota_enabled": is_persistent_quota_enabled(),
                 "daily_quota_remaining": get_daily_quota_remaining(),
             }
         )
 
 
 class ReviewerLoginView(APIView):
-    """Verify the server-side reviewer access code and issue a signed token."""
+    """Verify the server-side reviewer access code with brute-force protection."""
 
     def post(self, request):
         client_ip = get_client_ip(request)
-        allowed, retry_after = check_rate_limit(client_ip, scope="login")
-        if not allowed:
+        try:
+            allowed, retry_after = check_rate_limit(client_ip, scope="login")
+            if not allowed:
+                return Response(
+                    {
+                        "error": f"Too many login attempts. Please retry in {retry_after}s."
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+            if is_login_locked_out(client_ip):
+                return Response(
+                    {
+                        "error": "Account temporarily locked due to repeated failed attempts. Try again later."
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+        except QuotaBackendUnavailable as exc:
             return Response(
-                {
-                    "error": f"Too many login attempts. Please retry in {retry_after}s."
-                },
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                {"error": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         serializer = ReviewerLoginSerializer(data=request.data)
@@ -76,11 +96,16 @@ class ReviewerLoginView(APIView):
             )
 
         if not verify_access_code(serializer.validated_data["access_code"]):
+            try:
+                record_login_failure(client_ip)
+            except QuotaBackendUnavailable:
+                pass
             return Response(
                 {"error": "Invalid reviewer access code."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+        clear_login_failures(client_ip)
         return Response(
             {
                 "token": issue_reviewer_token(),
@@ -154,18 +179,7 @@ class SendCampaignView(APIView):
                     status=status.HTTP_401_UNAUTHORIZED,
                 )
 
-        # 3. Rate limit per client IP
-        client_ip = get_client_ip(request)
-        allowed, retry_after = check_rate_limit(client_ip, scope="send")
-        if not allowed:
-            return Response(
-                {
-                    "error": f"Rate limit exceeded. Please wait {retry_after}s before sending again."
-                },
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
-
-        # 4. Validate payload
+        # 3. Validate payload before reserving quota
         serializer = SendCampaignSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(
@@ -174,14 +188,30 @@ class SendCampaignView(APIView):
             )
 
         recipients = serializer.validated_data["recipients"]
+        client_ip = get_client_ip(request)
 
-        # 5. Enforce daily email quota
-        if not reserve_daily_quota(len(recipients)):
+        # 4. Rate limit & daily quota (fails closed if Redis fails in production)
+        try:
+            allowed, retry_after = check_rate_limit(client_ip, scope="send")
+            if not allowed:
+                return Response(
+                    {
+                        "error": f"Rate limit exceeded. Please wait {retry_after}s before sending again."
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+            if not reserve_daily_quota(len(recipients)):
+                return Response(
+                    {
+                        "error": "Daily email sending quota exceeded. Please try again tomorrow."
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+        except QuotaBackendUnavailable as exc:
             return Response(
-                {
-                    "error": "Daily email sending quota exceeded. Please try again tomorrow."
-                },
-                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                {"error": f"Email sending is disabled: {exc}"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         try:

@@ -161,7 +161,7 @@ Frontend runs at `http://localhost:5173`.
 
 ## Running Automated Tests & Production Build
 
-### Backend Tests (13 Tests)
+### Backend Tests (19 Tests)
 
 ```powershell
 cd backend

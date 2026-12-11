@@ -259,6 +259,7 @@ class CampaignApiTests(APITestCase):
         SECRET_KEY="x" * 60,
         REVIEWER_ACCESS_CODE="ziza-secret-code-2026",
         REQUIRE_REVIEWER_AUTH=True,
+        ALLOW_IN_MEMORY_QUOTA=True,
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         DEFAULT_FROM_EMAIL="team@ziza.test",
         SECURE_SSL_REDIRECT=False,
@@ -336,3 +337,44 @@ class CampaignApiTests(APITestCase):
         self.assertEqual(res1.status_code, status.HTTP_200_OK)
         res2 = self.client.post("/api/send-emails/", payload, format="json")
         self.assertEqual(res2.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @override_settings(
+        DEBUG=False,
+        SECRET_KEY="x" * 60,
+        REVIEWER_ACCESS_CODE="ziza-secret-code-2026",
+        REQUIRE_REVIEWER_AUTH=True,
+        ALLOW_IN_MEMORY_QUOTA=False,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        SECURE_SSL_REDIRECT=False,
+    )
+    def test_production_fails_closed_when_redis_unavailable(self):
+        with patch("campaign.security.is_persistent_quota_enabled", return_value=True), patch(
+            "campaign.security._upstash_command", side_effect=OSError("Redis down")
+        ):
+            from campaign.security import issue_reviewer_token
+
+            token = issue_reviewer_token()
+            res = self.client.post(
+                "/api/send-emails/",
+                {"recipients": [{"name": "A1", "email": "a1@example.com"}]},
+                format="json",
+                HTTP_AUTHORIZATION=f"Bearer {token}",
+            )
+            self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    @override_settings(
+        REVIEWER_ACCESS_CODE="ziza-secret-code-2026",
+        LOGIN_RATE_LIMIT_PER_MINUTE=20,
+        LOGIN_MAX_FAILURES=3,
+    )
+    def test_login_brute_force_lockout_blocks_after_repeated_failures(self):
+        for _ in range(3):
+            res = self.client.post(
+                "/api/auth/login/", {"access_code": "wrong"}, format="json"
+            )
+            self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        locked = self.client.post(
+            "/api/auth/login/", {"access_code": "ziza-secret-code-2026"}, format="json"
+        )
+        self.assertEqual(locked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)

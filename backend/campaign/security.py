@@ -1,15 +1,15 @@
 """
 Security helpers for reviewer authentication, fail-closed production checks,
-rate limiting, and daily campaign quotas.
+brute-force login protection, rate limiting, and daily campaign quotas.
 Supports Upstash Redis REST API (KV_REST_API_URL / UPSTASH_REDIS_REST_URL)
-for persistent cross-instance quotas on serverless, with Django cache fallback.
+for persistent cross-instance quotas on serverless, with Django cache fallback
+only in local development (DEBUG=True).
 """
 
 import datetime
 import hmac
 import json
 import os
-import urllib.error
 import urllib.request
 from typing import Optional
 
@@ -18,6 +18,10 @@ from django.core.cache import cache
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 
 TOKEN_SALT = "ziza-reviewer-auth"
+
+
+class QuotaBackendUnavailable(RuntimeError):
+    """Raised when persistent Redis quota/rate-limit storage fails in production."""
 
 
 def _get_signer() -> TimestampSigner:
@@ -52,6 +56,13 @@ def _upstash_command(*parts: str | int):
 def is_persistent_quota_enabled() -> bool:
     url, token = _get_upstash_config()
     return bool(url and token)
+
+
+def _must_use_persistent_store() -> bool:
+    """In production (DEBUG=False), require persistent Redis unless explicitly overridden."""
+    if settings.DEBUG:
+        return is_persistent_quota_enabled()
+    return not getattr(settings, "ALLOW_IN_MEMORY_QUOTA", False)
 
 
 def verify_access_code(submitted_code: str) -> bool:
@@ -90,7 +101,8 @@ def extract_bearer_token(request) -> str:
 def is_production_security_ready() -> tuple[bool, Optional[str]]:
     """
     Fail-closed guard: when DEBUG is False, refuse real email sending unless
-    a strong SECRET_KEY, REVIEWER_ACCESS_CODE, and SMTP credentials are set.
+    a strong SECRET_KEY, REVIEWER_ACCESS_CODE, persistent Redis (unless overridden),
+    and SMTP credentials are set.
     """
     if settings.DEBUG:
         return True, None
@@ -105,6 +117,9 @@ def is_production_security_ready() -> tuple[bool, Optional[str]]:
     access_code = getattr(settings, "REVIEWER_ACCESS_CODE", "")
     if not access_code or len(access_code) < 8:
         return False, "Production REVIEWER_ACCESS_CODE is not configured."
+
+    if _must_use_persistent_store() and not is_persistent_quota_enabled():
+        return False, "Persistent Redis quota storage is not configured."
 
     if "smtp" in settings.EMAIL_BACKEND.lower():
         if not settings.EMAIL_HOST_USER or not settings.EMAIL_HOST_PASSWORD:
@@ -124,9 +139,13 @@ def get_client_ip(request) -> str:
 def check_rate_limit(client_id: str, scope: str = "send") -> tuple[bool, int]:
     """
     Enforce per-minute request rate limiting.
-    Returns (allowed, retry_after_seconds).
+    Fails closed (raises QuotaBackendUnavailable) if Redis fails in production.
     """
-    limit = getattr(settings, "RATE_LIMIT_PER_MINUTE", 10)
+    limit = (
+        getattr(settings, "LOGIN_RATE_LIMIT_PER_MINUTE", 5)
+        if scope == "login"
+        else getattr(settings, "RATE_LIMIT_PER_MINUTE", 10)
+    )
     minute_bucket = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M")
     key = f"rl:{scope}:{client_id}:{minute_bucket}"
 
@@ -136,14 +155,72 @@ def check_rate_limit(client_id: str, scope: str = "send") -> tuple[bool, int]:
             if current == 1:
                 _upstash_command("EXPIRE", key, 70)
             return (current <= limit), (60 if current > limit else 0)
-        except Exception:
-            pass
+        except Exception as exc:
+            if not settings.DEBUG:
+                raise QuotaBackendUnavailable(
+                    "Persistent rate-limit storage is unavailable."
+                ) from exc
+
+    if _must_use_persistent_store():
+        raise QuotaBackendUnavailable("Persistent rate-limit storage is not configured.")
 
     current = cache.get(key, 0)
     if current >= limit:
         return False, 60
     cache.set(key, current + 1, timeout=70)
     return True, 0
+
+
+def is_login_locked_out(client_ip: str) -> bool:
+    """Check whether a client IP is temporarily locked out due to failed logins."""
+    max_failures = getattr(settings, "LOGIN_MAX_FAILURES", 5)
+    key = f"login_fail:{client_ip}"
+
+    if is_persistent_quota_enabled():
+        try:
+            failures = int(_upstash_command("GET", key) or 0)
+            return failures >= max_failures
+        except Exception as exc:
+            if not settings.DEBUG:
+                raise QuotaBackendUnavailable(
+                    "Persistent login protection storage is unavailable."
+                ) from exc
+
+    return cache.get(key, 0) >= max_failures
+
+
+def record_login_failure(client_ip: str) -> None:
+    """Increment failed login counter with a 15-minute lockout window."""
+    lockout_seconds = getattr(settings, "LOGIN_LOCKOUT_SECONDS", 900)
+    key = f"login_fail:{client_ip}"
+
+    if is_persistent_quota_enabled():
+        try:
+            failures = int(_upstash_command("INCR", key) or 0)
+            if failures == 1:
+                _upstash_command("EXPIRE", key, lockout_seconds)
+            return
+        except Exception as exc:
+            if not settings.DEBUG:
+                raise QuotaBackendUnavailable(
+                    "Persistent login protection storage is unavailable."
+                ) from exc
+
+    failures = cache.get(key, 0) + 1
+    cache.set(key, failures, timeout=lockout_seconds)
+
+
+def clear_login_failures(client_ip: str) -> None:
+    """Clear failed login counter after a successful authentication."""
+    key = f"login_fail:{client_ip}"
+    if is_persistent_quota_enabled():
+        try:
+            _upstash_command("DEL", key)
+            return
+        except Exception:
+            if not settings.DEBUG:
+                return
+    cache.delete(key)
 
 
 def get_daily_quota_remaining() -> int:
@@ -157,7 +234,8 @@ def get_daily_quota_remaining() -> int:
             used = int(_upstash_command("GET", key) or 0)
             return max(0, daily_limit - used)
         except Exception:
-            pass
+            if not settings.DEBUG:
+                return 0
 
     used = cache.get(key, 0)
     return max(0, daily_limit - used)
@@ -166,7 +244,7 @@ def get_daily_quota_remaining() -> int:
 def reserve_daily_quota(count: int) -> bool:
     """
     Check and reserve `count` emails against the daily quota.
-    Returns True if allowed, False if quota would be exceeded.
+    Fails closed (raises QuotaBackendUnavailable) if Redis fails in production.
     """
     daily_limit = getattr(settings, "DAILY_EMAIL_QUOTA", 50)
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
@@ -181,8 +259,14 @@ def reserve_daily_quota(count: int) -> bool:
                 _upstash_command("DECRBY", key, count)
                 return False
             return True
-        except Exception:
-            pass
+        except Exception as exc:
+            if not settings.DEBUG:
+                raise QuotaBackendUnavailable(
+                    "Persistent daily quota storage is unavailable."
+                ) from exc
+
+    if _must_use_persistent_store():
+        raise QuotaBackendUnavailable("Persistent daily quota storage is not configured.")
 
     used = cache.get(key, 0)
     if used + count > daily_limit:

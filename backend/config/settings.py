@@ -115,7 +115,15 @@ REQUIRE_REVIEWER_AUTH = os.getenv(
 ).lower() in ("true", "1", "yes")
 AUTH_TOKEN_MAX_AGE_SECONDS = int(os.getenv("AUTH_TOKEN_MAX_AGE_SECONDS", "86400"))
 RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
+LOGIN_RATE_LIMIT_PER_MINUTE = int(os.getenv("LOGIN_RATE_LIMIT_PER_MINUTE", "5"))
+LOGIN_MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+LOGIN_LOCKOUT_SECONDS = int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900"))
 DAILY_EMAIL_QUOTA = int(os.getenv("DAILY_EMAIL_QUOTA", "50"))
+ALLOW_IN_MEMORY_QUOTA = os.getenv("ALLOW_IN_MEMORY_QUOTA", "False").lower() in (
+    "true",
+    "1",
+    "yes",
+)
 
 # Gmail SMTP Configuration (loaded strictly from environment variables)
 EMAIL_BACKEND = os.getenv(
