@@ -1,6 +1,7 @@
 """
 Django settings for the Personalized Email Campaign project.
-All sensitive values (SECRET_KEY, Gmail SMTP credentials) are loaded from .env.
+All sensitive values (SECRET_KEY, REVIEWER_ACCESS_CODE, Gmail SMTP credentials)
+are loaded from environment variables.
 """
 
 import os
@@ -9,9 +10,8 @@ from dotenv import load_dotenv
 
 # Base directory: backend/
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Load environment variables from project root .env (or backend/.env if present)
 ROOT_DIR = BASE_DIR.parent
+
 load_dotenv(ROOT_DIR / ".env")
 load_dotenv(BASE_DIR / ".env")
 
@@ -19,9 +19,14 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-change-me-in-productio
 
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("true", "1", "yes")
 
+IS_VERCEL = bool(os.getenv("VERCEL"))
+
 ALLOWED_HOSTS = [
     host.strip()
-    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    for host in os.getenv(
+        "DJANGO_ALLOWED_HOSTS",
+        "localhost,127.0.0.1,.vercel.app" if IS_VERCEL else "localhost,127.0.0.1",
+    ).split(",")
     if host.strip()
 ]
 
@@ -37,18 +42,27 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# No database tables are required for this stateless campaign API,
-# but SQLite is configured as a lightweight default for Django test runner.
+# On Vercel serverless, /var/task is read-only; use /tmp for SQLite if needed.
+DB_PATH = Path("/tmp/db.sqlite3") if IS_VERCEL else (BASE_DIR / "db.sqlite3")
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": DB_PATH,
+    }
+}
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "ziza-mail-cache",
     }
 }
 
@@ -59,20 +73,49 @@ USE_TZ = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# CORS: Allow the React frontend dev server
+# CORS & CSRF
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
-        "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,https://ziza-mail.vercel.app",
     ).split(",")
     if origin.strip()
 ]
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CSRF_TRUSTED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,https://ziza-mail.vercel.app",
+    ).split(",")
+    if origin.strip()
+]
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
 }
+
+# Reviewer Authorization & Quotas
+REVIEWER_ACCESS_CODE = os.getenv("REVIEWER_ACCESS_CODE", "")
+REQUIRE_REVIEWER_AUTH = os.getenv(
+    "REQUIRE_REVIEWER_AUTH", "False" if DEBUG else "True"
+).lower() in ("true", "1", "yes")
+AUTH_TOKEN_MAX_AGE_SECONDS = int(os.getenv("AUTH_TOKEN_MAX_AGE_SECONDS", "86400"))
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
+DAILY_EMAIL_QUOTA = int(os.getenv("DAILY_EMAIL_QUOTA", "50"))
 
 # Gmail SMTP Configuration (loaded strictly from environment variables)
 EMAIL_BACKEND = os.getenv(

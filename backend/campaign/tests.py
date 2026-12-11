@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 from django.core import mail
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework import status
@@ -9,7 +10,10 @@ from rest_framework.test import APITestCase
 from .services import render_personalized_email
 
 
+@override_settings(DEBUG=True, REQUIRE_REVIEWER_AUTH=False)
 class CampaignApiTests(APITestCase):
+    def setUp(self):
+        cache.clear()
     def test_health_endpoint_returns_status(self):
         response = self.client.get("/api/health/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -146,6 +150,7 @@ class CampaignApiTests(APITestCase):
         self.assertEqual(summary["invalid"], 2)
 
     @override_settings(
+        DAILY_EMAIL_QUOTA=200,
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         DEFAULT_FROM_EMAIL="team@ziza.test",
     )
@@ -248,3 +253,86 @@ class CampaignApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
         self.assertIn("not configured", response.data["error"])
+
+    @override_settings(
+        DEBUG=False,
+        SECRET_KEY="x" * 60,
+        REVIEWER_ACCESS_CODE="ziza-secret-code-2026",
+        REQUIRE_REVIEWER_AUTH=True,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="team@ziza.test",
+        SECURE_SSL_REDIRECT=False,
+    )
+    def test_reviewer_auth_protects_send_endpoint_in_production(self):
+        payload = {"recipients": [{"name": "Aarav", "email": "aarav@example.com"}]}
+
+        # Unauthorized request must be rejected with 401
+        unauth = self.client.post("/api/send-emails/", payload, format="json")
+        self.assertEqual(unauth.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Wrong access code must be rejected with 401
+        bad_login = self.client.post(
+            "/api/auth/login/", {"access_code": "wrong-code"}, format="json"
+        )
+        self.assertEqual(bad_login.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Valid access code issues token and allows sending
+        good_login = self.client.post(
+            "/api/auth/login/",
+            {"access_code": "ziza-secret-code-2026"},
+            format="json",
+        )
+        self.assertEqual(good_login.status_code, status.HTTP_200_OK)
+        token = good_login.data["token"]
+
+        auth_res = self.client.post(
+            "/api/send-emails/",
+            payload,
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+        self.assertEqual(auth_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(auth_res.data["sent_count"], 1)
+
+    @override_settings(
+        DEBUG=False,
+        SECRET_KEY="dev-insecure-too-short",
+        REVIEWER_ACCESS_CODE="",
+        REQUIRE_REVIEWER_AUTH=True,
+        SECURE_SSL_REDIRECT=False,
+    )
+    def test_fail_closed_when_production_security_settings_missing(self):
+        res = self.client.post(
+            "/api/send-emails/",
+            {"recipients": [{"name": "Aarav", "email": "aarav@example.com"}]},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    @override_settings(
+        DAILY_EMAIL_QUOTA=2,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="team@ziza.test",
+    )
+    def test_daily_quota_blocks_excess_sends(self):
+        payload = {
+            "recipients": [
+                {"name": "A1", "email": "a1@example.com"},
+                {"name": "A2", "email": "a2@example.com"},
+                {"name": "A3", "email": "a3@example.com"},
+            ]
+        }
+        res = self.client.post("/api/send-emails/", payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @override_settings(
+        RATE_LIMIT_PER_MINUTE=1,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="team@ziza.test",
+    )
+    def test_rate_limit_blocks_rapid_requests(self):
+        payload = {"recipients": [{"name": "A1", "email": "a1@example.com"}]}
+        res1 = self.client.post("/api/send-emails/", payload, format="json")
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+        res2 = self.client.post("/api/send-emails/", payload, format="json")
+        self.assertEqual(res2.status_code, status.HTTP_429_TOO_MANY_REQUESTS)

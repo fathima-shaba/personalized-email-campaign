@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  HAS_API_URL,
   IS_DEMO_MODE,
   checkHealth,
+  clearAuthToken,
+  loginReviewer,
   parseCsvFile,
   sendCampaignEmails,
+  verifyReviewerToken,
 } from "./api/campaignApi";
 import CampaignResultBanner from "./components/CampaignResultBanner";
 import ConfirmSendModal from "./components/ConfirmSendModal";
@@ -11,6 +15,7 @@ import CsvUpload from "./components/CsvUpload";
 import EmailPreview from "./components/EmailPreview";
 import Header from "./components/Header";
 import RecipientTable from "./components/RecipientTable";
+import ReviewerLoginModal from "./components/ReviewerLoginModal";
 import SummaryCards from "./components/SummaryCards";
 import WorkflowStepper from "./components/WorkflowStepper";
 
@@ -31,9 +36,16 @@ export default function App() {
   const [isParsing, setIsParsing] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [isReviewerAuthenticated, setIsReviewerAuthenticated] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [campaignResult, setCampaignResult] = useState(null);
   const [smtpStatus, setSmtpStatus] = useState(undefined);
+
+  const reviewerAuthRequired = Boolean(smtpStatus?.reviewer_auth_required);
+  const effectiveDemoMode =
+    (IS_DEMO_MODE && !HAS_API_URL) ||
+    (reviewerAuthRequired && !isReviewerAuthenticated);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -49,10 +61,17 @@ export default function App() {
     }
   }, [darkMode]);
 
-  useEffect(() => {
+  const refreshHealth = () => {
     checkHealth()
       .then(setSmtpStatus)
       .catch(() => setSmtpStatus(null));
+  };
+
+  useEffect(() => {
+    verifyReviewerToken()
+      .then((res) => setIsReviewerAuthenticated(Boolean(res.authenticated)))
+      .catch(() => setIsReviewerAuthenticated(false))
+      .finally(refreshHealth);
   }, []);
 
   const validRecipients = useMemo(
@@ -104,7 +123,7 @@ export default function App() {
     setIsParsing(true);
 
     try {
-      const data = await parseCsvFile(file);
+      const data = await parseCsvFile(file, effectiveDemoMode);
       const parsedRecipients = data.recipients || [];
       setRecipients(parsedRecipients);
       setSummary(data.summary || null);
@@ -130,7 +149,7 @@ export default function App() {
         name: r.name,
         email: r.email,
       }));
-      const result = await sendCampaignEmails(payload);
+      const result = await sendCampaignEmails(payload, effectiveDemoMode);
       setCampaignResult(result);
       setIsConfirmOpen(false);
     } catch (err) {
@@ -145,7 +164,15 @@ export default function App() {
     <div className="min-h-screen overflow-x-hidden bg-slate-50 transition-colors dark:bg-slate-950">
       <Header
         smtpStatus={smtpStatus}
-        isDemoMode={IS_DEMO_MODE}
+        isDemoMode={effectiveDemoMode}
+        reviewerAuthRequired={reviewerAuthRequired}
+        isReviewerAuthenticated={isReviewerAuthenticated}
+        onOpenReviewerLogin={() => setIsLoginOpen(true)}
+        onLogoutReviewer={() => {
+          clearAuthToken();
+          setIsReviewerAuthenticated(false);
+          refreshHealth();
+        }}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
       />
@@ -184,7 +211,7 @@ export default function App() {
           result={campaignResult}
           recipients={recipients}
           deliveryMap={deliveryMap}
-          isDemoMode={IS_DEMO_MODE}
+          isDemoMode={effectiveDemoMode}
           onReset={handleReset}
         />
 
@@ -196,7 +223,7 @@ export default function App() {
               onSelectRecipient={setSelectedIndex}
               deliveryMap={deliveryMap}
               hasResult={Boolean(campaignResult)}
-              isDemoMode={IS_DEMO_MODE}
+              isDemoMode={effectiveDemoMode}
             />
           </div>
           <div className="min-w-0 lg:col-span-5">
@@ -249,10 +276,21 @@ export default function App() {
         isOpen={isConfirmOpen}
         recipientCount={validRecipients.length}
         senderEmail={smtpStatus?.sender_email}
-        isDemoMode={IS_DEMO_MODE}
+        isDemoMode={effectiveDemoMode}
         isSending={isSending}
         onConfirm={handleConfirmSend}
         onCancel={() => setIsConfirmOpen(false)}
+      />
+
+      <ReviewerLoginModal
+        isOpen={isLoginOpen}
+        onSubmitCode={loginReviewer}
+        onSuccess={() => {
+          setIsReviewerAuthenticated(true);
+          setIsLoginOpen(false);
+          refreshHealth();
+        }}
+        onCancel={() => setIsLoginOpen(false)}
       />
     </div>
   );

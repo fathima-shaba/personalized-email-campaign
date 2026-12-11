@@ -1,6 +1,10 @@
 export default function Header({
   smtpStatus,
   isDemoMode = false,
+  reviewerAuthRequired = false,
+  isReviewerAuthenticated = false,
+  onOpenReviewerLogin,
+  onLogoutReviewer,
   darkMode,
   onToggleDarkMode,
 }) {
@@ -83,6 +87,25 @@ export default function Header({
 
         <div className="flex max-w-full flex-wrap items-center gap-2.5">
           {renderSmtpBadge()}
+
+          {reviewerAuthRequired &&
+            (isReviewerAuthenticated ? (
+              <button
+                type="button"
+                onClick={onLogoutReviewer}
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Lock Live SMTP
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenReviewerLogin}
+                className="inline-flex min-h-[34px] items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+              >
+                Reviewer Access
+              </button>
+            ))}
 
           <button
             type="button"

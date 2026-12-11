@@ -1,17 +1,22 @@
 # Ziza Mail — Personalized Email Campaign Application
 
-**Live Public Demo**: [https://ziza-mail.vercel.app](https://ziza-mail.vercel.app) *(Demo Mode — No real emails are sent)*
+- **Live Frontend**: [https://ziza-mail.vercel.app](https://ziza-mail.vercel.app)
+- **Live Backend API**: [https://ziza-mail-api.vercel.app/api/health/](https://ziza-mail-api.vercel.app/api/health/)
 
 A full-stack web application built for the **VIBHAT Technologies** second-round technical assignment. It allows users to upload a CSV of recipients, validate email addresses, detect duplicates, preview personalized emails, and send individual messages to **10 or more recipients** in a single campaign via **Gmail SMTP**.
 
 ---
 
-## Operating Modes
+## Operating Modes & Security
 
 Ziza Mail supports two clean operating modes:
 
-1. **Local Mode (Default — `VITE_DEMO_MODE=false`)**: Connects the React frontend to the local Django REST API (`http://localhost:8000/api`) and sends real, individual personalized emails via **Gmail SMTP**.
-2. **Public Demo Mode (`VITE_DEMO_MODE=true`)**: Runs 100% in the browser for public live demonstrations (such as Vercel). All CSV parsing, email validation, duplicate detection, personalized previews, simulated sending, and CSV result downloads work interactively without connecting to a backend or sending real emails.
+1. **Public Demo Mode (Unauthenticated Visitors)**: Visitors on `https://ziza-mail.vercel.app` can explore the full workflow (CSV upload, validation, duplicate detection, personalized previews, simulated sending, and CSV result downloads) without sending real emails.
+2. **Authenticated Live Gmail SMTP Mode (Local or Authorized Reviewers)**:
+   - **Local Development (`DJANGO_DEBUG=True`)**: Connects directly to the local Django REST API (`http://localhost:8000/api`) and sends real emails via Gmail SMTP.
+   - **Online Production (`DJANGO_DEBUG=False`)**: Enforces **Reviewer Access Code** authentication (`POST /api/auth/login/` → signed `TimestampSigner` Bearer token), fail-closed security checks (`DJANGO_SECRET_KEY` ≥ 50 chars, `REVIEWER_ACCESS_CODE`, SMTP credentials), per-minute rate limiting, and daily email quotas.
+
+> **Note on Vercel Hobby Serverless**: On Vercel's stateless serverless runtime, `LocMemCache` rate-limiting and daily quotas are per-instance/ephemeral across cold starts. For strict cross-instance persistence, attach an external store (such as Upstash Redis or Neon Postgres) or host the backend on a persistent container service.
 
 ---
 
