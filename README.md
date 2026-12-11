@@ -16,7 +16,7 @@ Ziza Mail supports two clean operating modes:
    - **Local Development (`DJANGO_DEBUG=True`)**: Connects directly to the local Django REST API (`http://localhost:8000/api`) and sends real emails via Gmail SMTP.
    - **Online Production (`DJANGO_DEBUG=False`)**: Enforces **Reviewer Access Code** authentication (`POST /api/auth/login/` → signed `TimestampSigner` Bearer token), fail-closed security checks (`DJANGO_SECRET_KEY` ≥ 50 chars, `REVIEWER_ACCESS_CODE`, SMTP credentials), per-minute rate limiting, and daily email quotas.
 
-> **Note on Vercel Hobby Serverless**: On Vercel's stateless serverless runtime, `LocMemCache` rate-limiting and daily quotas are per-instance/ephemeral across cold starts. For strict cross-instance persistence, attach an external store (such as Upstash Redis or Neon Postgres) or host the backend on a persistent container service.
+> **Note on Vercel Hobby Serverless & Persistent Quotas**: `backend/campaign/security.py` supports the Upstash Redis REST API (`KV_REST_API_URL` / `KV_REST_API_TOKEN`) for atomic, cross-instance rate limiting and daily email quotas, with automatic fallback to `LocMemCache` when no Redis store is attached. Online Gmail SMTP delivery from `https://ziza-mail-api.vercel.app` has been verified end-to-end with authorized test accounts.
 
 ---
 
