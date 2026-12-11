@@ -173,12 +173,37 @@ export default function App() {
           setIsReviewerAuthenticated(false);
           refreshHealth();
         }}
+        onRetryHealth={() => {
+          setSmtpStatus(undefined);
+          refreshHealth();
+        }}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
       />
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <WorkflowStepper currentStep={currentStep} />
+
+        {smtpStatus === null && !effectiveDemoMode && (
+          <div
+            role="alert"
+            className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-200 sm:flex-row sm:items-center"
+          >
+            <span>
+              Unable to reach the Ziza Mail backend API. Please verify the server is running or retry your connection.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSmtpStatus(undefined);
+                refreshHealth();
+              }}
+              className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-800 dark:text-amber-200 dark:hover:bg-slate-700"
+            >
+              Retry Connection
+            </button>
+          </div>
+        )}
 
         <SummaryCards summary={summary} />
 

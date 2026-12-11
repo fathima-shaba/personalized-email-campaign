@@ -5,6 +5,7 @@ export default function Header({
   isReviewerAuthenticated = false,
   onOpenReviewerLogin,
   onLogoutReviewer,
+  onRetryHealth,
   darkMode,
   onToggleDarkMode,
 }) {
@@ -29,10 +30,21 @@ export default function Header({
 
     if (smtpStatus === null) {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300">
-          <span className="h-2 w-2 rounded-full bg-rose-500" />
-          Backend Unreachable
-        </span>
+        <div className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300">
+            <span className="h-2 w-2 rounded-full bg-rose-500" />
+            Backend Unreachable
+          </span>
+          {onRetryHealth && (
+            <button
+              type="button"
+              onClick={onRetryHealth}
+              className="inline-flex min-h-[28px] items-center rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-800 dark:text-rose-300 dark:hover:bg-slate-700"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       );
     }
 

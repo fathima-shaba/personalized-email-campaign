@@ -41,6 +41,16 @@ function getAuthHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+async function safeFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new Error(
+      "Cannot connect to the Ziza Mail backend API. Please check your connection and retry."
+    );
+  }
+}
+
 async function handleResponse(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -50,7 +60,7 @@ async function handleResponse(response) {
 }
 
 export async function loginReviewer(accessCode) {
-  const response = await fetch(`${API_BASE_URL}/auth/login/`, {
+  const response = await safeFetch(`${API_BASE_URL}/auth/login/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ access_code: accessCode }),
@@ -65,7 +75,7 @@ export async function loginReviewer(accessCode) {
 export async function verifyReviewerToken() {
   const token = getAuthToken();
   if (!token) return { authenticated: false };
-  const response = await fetch(`${API_BASE_URL}/auth/verify/`, {
+  const response = await safeFetch(`${API_BASE_URL}/auth/verify/`, {
     headers: { ...getAuthHeaders() },
   });
   if (!response.ok) {
@@ -77,7 +87,7 @@ export async function verifyReviewerToken() {
 
 export async function checkHealth() {
   if (IS_DEMO_MODE && !HAS_API_URL) return checkHealthDemo();
-  const response = await fetch(`${API_BASE_URL}/health/`, {
+  const response = await safeFetch(`${API_BASE_URL}/health/`, {
     headers: { ...getAuthHeaders() },
   });
   return handleResponse(response);
@@ -88,7 +98,7 @@ export async function parseCsvFile(file, useDemo = false) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/parse-csv/`, {
+  const response = await safeFetch(`${API_BASE_URL}/parse-csv/`, {
     method: "POST",
     body: formData,
   });
@@ -97,7 +107,7 @@ export async function parseCsvFile(file, useDemo = false) {
 
 export async function sendCampaignEmails(recipients, useDemo = false) {
   if (useDemo) return sendCampaignEmailsDemo(recipients);
-  const response = await fetch(`${API_BASE_URL}/send-emails/`, {
+  const response = await safeFetch(`${API_BASE_URL}/send-emails/`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
